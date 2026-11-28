@@ -2,9 +2,22 @@
   'use strict';
   const FILES=new Set(['dashboard.html','admin-task-marketplace.html','admin-overview.html','inactive-overview.html','calls-statistics.html','complaints.html','violations.html','recruitment-analytics.html','supervisors.html','candidate-center.html','norm-check.html','leadership-tasks-preview.html','leadership-tasks-master-preview.html','leadership-tasks-team-preview.html','duties.html','norm-settings.html','webapp-settings.html','logs.html']);
   const GROUPS={personal:'Личное',analytics:'Аналитика',management:'Управление',settings:'Настройки',workflow:'Сервисные окна'};
+  const MAX_PINNED_SECTIONS=6;
+  const DEFAULT_PINNED=['administration','my-statistics','norm-check','candidates','supervisors','additional-tasks'];
   const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   function sections(value){if(!Array.isArray(value))throw new Error('Сервер не вернул каталог разделов.');const seen=new Set();return value.filter(item=>item&&typeof item.id==='string'&&!seen.has(item.id)&&seen.add(item.id)).map(item=>({...item,allowed:item.allowed===true&&FILES.has(item.path),path:FILES.has(item.path)?item.path:null}));}
   function filter(items,{group='all',search=''}={}){const query=String(search).trim().toLocaleLowerCase('ru');return items.filter(s=>(group==='all'||s.group===group)&&(!s.contextual||query||group==='workflow')&&(!query||`${s.title} ${s.description} ${GROUPS[s.group]||''}`.toLocaleLowerCase('ru').includes(query)));}
+  const pinnable=items=>items.filter(section=>section.allowed===true&&!section.contextual);
+  function pinned(items,ids){
+    const available=new Map(pinnable(items).map(section=>[section.id,section]));
+    const custom=Array.isArray(ids);
+    const selected=[...new Set(custom?ids:DEFAULT_PINNED)].map(id=>available.get(id)).filter(Boolean);
+    if(!custom&&selected.length<4){
+      const chosen=new Set(selected);
+      for(const section of available.values())if(!chosen.has(section))selected.push(section);
+    }
+    return selected.slice(0,MAX_PINNED_SECTIONS);
+  }
   function target(raw,items,base,viewer={}){
     let url;try{url=new URL(raw,base);}catch{return null;}
     const baseUrl=new URL(base);if(url.origin!==baseUrl.origin)return null;
@@ -22,5 +35,5 @@
     return {section,url:clean};
   }
   const leaveDecision=value=>value?.busy===true?'busy':value?.dirty===true?'confirm':'allow';
-  return Object.freeze({FILES,GROUPS,escape,sections,filter,target,leaveDecision});
+  return Object.freeze({FILES,GROUPS,MAX_PINNED_SECTIONS,escape,sections,filter,pinnable,pinned,target,leaveDecision});
 });

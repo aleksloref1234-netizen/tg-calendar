@@ -188,7 +188,7 @@ test('late load events of removed frames cannot overwrite the current layout',()
 test('layout rules keep back and reload controls accessible and version their assets',()=>{
   const html=read('app.html'),css=read('admin-app.css');
   assert.match(html,/id="module-expand"[^>]+aria-pressed="false"[^>]+aria-controls="module-container"/);
-  assert.match(html,/admin-app\.css\?v=20261128-2/);assert.match(html,/admin-app\.js\?v=20261128-2/);
+  assert.match(html,/admin-app\.css\?v=20261128-3/);assert.match(html,/admin-app\.js\?v=20261128-3/);assert.match(html,/admin-app-model\.js\?v=20261128-3/);
   assert.ok(html.indexOf('admin-app-viewport.js')<html.indexOf('src="admin-app.js'));
   assert.match(css,/body\.module-open\{--app-header:0px\}/);
   assert.match(css,/\.module-open \.app-header\{display:none\}/);

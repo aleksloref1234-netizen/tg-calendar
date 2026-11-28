@@ -1,5 +1,25 @@
 :root{color-scheme:dark;--app-bg:#0b1528;--app-card:#15253d;--app-raised:#1c304b;--app-line:#2a405c;--app-text:#eff5ff;--app-muted:#9cafc9;--app-accent:#79d5ff;--app-green:#79dfbd;--app-radius:22px;--app-header:82px;--app-dock:88px}
 .leave-actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.leave-actions .text-button{font-size:12px;color:#ffb7c7;line-height:1.5}
+.quick-head{flex-wrap:wrap;row-gap:0}
+.quick-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}
+.quick-actions .text-button,.pins-back{min-height:40px}
+.quick-actions [data-view="quick-links"]{color:var(--app-accent)}
+.pins-back{margin-bottom:12px}
+.pins-count{padding:5px 10px;border:1px solid var(--app-line);border-radius:999px;background:var(--app-card);color:var(--app-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.pin-list{padding:0;margin:12px 0 16px;list-style:none}
+.pin-row{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.pin-row+.pin-row{border-top:1px solid var(--app-line)}
+.pin-row .tool-icon{flex-shrink:0}
+.pin-row .row-copy{overflow-wrap:anywhere}
+.pin-controls{display:flex;flex-shrink:0;align-items:center;gap:5px}
+.pin-button{display:grid;place-items:center;width:40px;height:40px;flex-shrink:0;border:1px solid var(--app-line);border-radius:12px;background:var(--app-raised);color:var(--app-text)}
+.pin-button[data-pin-action="add"]{color:var(--app-accent)}
+.pin-button svg{width:17px;height:17px}
+.pin-button:hover:not(:disabled){border-color:var(--app-accent);color:var(--app-accent)}
+.pin-button:disabled,.pins-actions button:disabled{opacity:.4;cursor:default}
+.pins-actions{position:sticky;bottom:calc(var(--app-dock) + env(safe-area-inset-bottom,0px) + 12px);z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin-top:16px;padding:12px 14px;border:1px solid var(--app-line);border-radius:18px;background:var(--app-bg);box-shadow:0 8px 24px #0004}
+.pins-actions button{min-height:42px}
+@media(max-width:390px){.pin-row{gap:8px;padding:10px}.pin-row .tool-icon{width:30px;height:30px}.pin-controls{gap:3px}.pin-button{width:36px}.pin-row .row-copy b{font-size:13px}.pin-row .row-copy small{font-size:11px}}
 /* Module presentation only: keep one compact toolbar above the existing iframe. */
 body.module-open{--app-header:0px}
 .module-open .app-header{display:none}

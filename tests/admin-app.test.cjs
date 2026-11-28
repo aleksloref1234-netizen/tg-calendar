@@ -42,6 +42,15 @@ test('catalog search and categories include closed entries but contextual picker
   assert.equal(model.filter(items,{group:'workflow'})[0].id,'calendar');
   assert.equal(model.filter(items,{group:'analytics'})[0].allowed,false);
 });
+test('quick links keep the selected order and drop hidden sections without filling empty slots',()=>{
+  const catalog=[...items,{id:'workflow-picker',allowed:true,contextual:true}];
+  const ids=selection=>model.pinned(catalog,selection).map(section=>section.id);
+  assert.deepEqual(ids(null),['my-statistics','leadership-tasks']);
+  assert.deepEqual(ids(['leadership-tasks','workflow-picker','norm-check','my-statistics','leadership-tasks','unknown']),['leadership-tasks','my-statistics']);
+  assert.deepEqual(ids([]),[]);
+  assert.deepEqual(ids(['administration']),[]);
+  assert.equal(model.pinned(Array.from({length:10},(_,i)=>({id:`x${i}`,allowed:true})),null).length,model.MAX_PINNED_SECTIONS);
+});
 test('profile names and descriptions are escaped, not interpreted as markup',()=>{
   assert.equal(model.escape('<img src=x onerror="alert(1)">'), '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
 });

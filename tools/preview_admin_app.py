@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND = ROOT.parent / "tg-admin-bot-redzone"
 sys.path.insert(0, str(BACKEND))
-from admin_app import section_manifest, PREFERENCE_DEFAULTS  # noqa: E402
+from admin_app import section_manifest, PREFERENCE_DEFAULTS, validate_preferences  # noqa: E402
 from access_control import ROLE_SPECS  # noqa: E402
 from admin_stats_fixtures import statistics  # noqa: E402
 
@@ -30,6 +30,12 @@ def main():
     user_id, master_id = (999, 999) if args.role == "master" else (101, 999)
     roles = {user_id: args.role} if args.role in ROLE_SPECS else {}
     preferences = dict(PREFERENCE_DEFAULTS)
+    app_sections = section_manifest(
+        user_id=user_id, master_id=master_id, is_staff=True,
+        roles=roles, task_access=args.role == "master",
+        leadership_task_access=args.role == "master",
+    )
+    pinnable_ids = {row["id"] for row in app_sections if row["allowed"] and not row["contextual"]}
     requests = []
     fail_stats_once = args.fail_stats_once
     sdk = """(()=>{const events=new Map();const button=()=>({show(){return this},hide(){return this},enable(){return this},disable(){return this},showProgress(){return this},hideProgress(){return this},setParams(){return this},setText(){return this},onClick(fn){events.set('mainButtonClicked',fn);return this},offClick(fn){if(events.get('mainButtonClicked')===fn)events.delete('mainButtonClicked');return this}});window.Telegram={WebApp:{initData:window.parent===window?'qa-signed-data':'',initDataUnsafe:{user:{id:USER_ID,first_name:'Demo',username:'demo_profile'}},version:'9.6',platform:'tdesktop',ready(){},expand(){},setHeaderColor(){},setBackgroundColor(){},setBottomBarColor(){},isVersionAtLeast(){return true},onEvent(key,fn){events.set(key,fn)},offEvent(key,fn){if(events.get(key)===fn)events.delete(key)},MainButton:button(),SecondaryButton:button(),BackButton:button(),HapticFeedback:{impactOccurred(){},notificationOccurred(){},selectionChanged(){}},close(){},openLink(){},openTelegramLink(){}}}})();""".replace("USER_ID", str(user_id))
@@ -88,9 +94,11 @@ def main():
                 return
             if urlsplit(self.path).path == "/api/app":
                 if payload.get("action") == "save_preferences":
-                    for key, value in payload.get("preferences", {}).items():
-                        if key in preferences and type(value) is bool:
-                            preferences[key] = value
+                    try:
+                        preferences.update(validate_preferences(payload.get("preferences"), pinnable_ids=pinnable_ids))
+                    except ValueError as error:
+                        self.send(400, json.dumps({"status": "error", "message": str(error)}))
+                        return
                     data = {"preferences": preferences}
                 else:
                     data = {
@@ -102,11 +110,7 @@ def main():
                         },
                         "server": {"name": "ЛОКАЛЬНЫЙ СТЕНД", "number": "68"},
                         "preferences": preferences, "preferences_available": True,
-                        "sections": section_manifest(
-                            user_id=user_id, master_id=master_id, is_staff=True,
-                            roles=roles, task_access=args.role == "master",
-                            leadership_task_access=args.role == "master",
-                        ),
+                        "sections": app_sections,
                     }
                 self.send(200, json.dumps({"status": "success", "data": data}, ensure_ascii=False))
             else:

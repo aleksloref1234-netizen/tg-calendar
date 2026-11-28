@@ -4,7 +4,7 @@
   const tg=window.Telegram?.WebApp, model=window.AdminAppModel;
   const $=id=>document.getElementById(id), esc=model.escape;
   const base=new URL('.',location.href);
-  const state={data:null,view:'home',group:'all',search:'',section:null,moduleURL:null,frame:null,moduleExpanded:false,moduleOwnDock:false,loadedAt:0,recent:[],preferenceBusy:false};
+  const state={data:null,view:'home',group:'all',search:'',section:null,moduleURL:null,frame:null,moduleExpanded:false,moduleOwnDock:false,loadedAt:0,recent:[],preferenceBusy:false,pinDraft:null};
   const viewport=window.AdminAppViewport.create({telegram:tg,root:document.documentElement,onExit:()=>setModuleExpanded(false),onNotice:toast});
   let bootstrapRequest=null,frameTimer=null,toastTimer=null,bootstrapSerial=0;
   let leaveAction=null;
@@ -30,6 +30,8 @@
     waves:'M3 7q3-4 6 0t6 0 6 0M3 12q3-4 6 0t6 0 6 0M3 17q3-4 6 0t6 0 6 0',info:'M12 11v6m0-10v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',
     maximize:'M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5',
     minimize:'M3 8h5V3m8 0v5h5M8 21v-5H3m18 0h-5v5',
+    pin:'M16 3l5 5-4 2-3 5-5-5 5-3 2-4ZM11 13l-7 7',plus:'M12 5v14M5 12h14',
+    'arrow-up':'m6 11 6-6 6 6m-6-6v14','arrow-down':'m6 13 6 6 6-6m-6 6V5',
   };
   const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||paths.layout}"></path></svg>`;
   function initIcons(){document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});}
@@ -68,16 +70,15 @@
   function roleBadge(){return `<span class="role-badge">${icon('shield')}${esc(state.data.viewer.is_master?'Master ID':state.data.viewer.role_title)}</span>`;}
   function home(){
     const viewer=state.data.viewer;
-    const available=state.data.sections.filter(s=>s.allowed&&!s.contextual);
+    const available=model.pinnable(state.data.sections);
     const tasks=available.find(s=>s.id==='additional-tasks');
-    const preferred=['administration','my-statistics','norm-check','candidates','supervisors','additional-tasks'];
-    let featured=preferred.map(id=>available.find(s=>s.id===id)).filter(Boolean).slice(0,6);
-    if(featured.length<4)featured=[...featured,...available.filter(s=>!featured.some(f=>f.id===s.id))].slice(0,6);
+    const featured=model.pinned(state.data.sections,state.data.preferences.pinned_sections);
     const recent=state.recent.map(id=>available.find(s=>s.id===id)).filter(Boolean).slice(0,3);
     return `<h1 class="home-brand" aria-label="Центр управления · BLACK RUSSIA"><img src="yaroslavl-black-russia.svg?v=20261119-1" width="1200" height="216" alt="BLACK RUSSIA"></h1>
       ${tasks?`<button type="button" class="home-feature" data-section="${esc(tasks.id)}"><span class="tool-icon">${icon(tasks.icon)}</span><span class="row-copy"><b>Задания и награды</b><small>${esc(tasks.title)}</small></span><span class="home-feature-arrow">${icon('arrow-right')}</span></button>`:''}
       <section class="home-intro"><button type="button" class="welcome" data-view="profile"><span class="avatar" data-avatar></span><span><b>${esc(viewer.nickname||[viewer.first_name,viewer.last_name].filter(Boolean).join(' ')||'Личный кабинет')}</b><small>${esc(viewer.role_title)}</small></span></button><span class="intro-meta"><i></i> Доступно разделов: ${available.length}</span></section>
-      <div class="section-head"><h2>Быстрый переход</h2><button type="button" class="text-button" data-view="catalog">Все разделы ${icon('arrow-right')}</button></div><div class="tool-grid">${featured.map(tool).join('')}</div>
+      <div class="section-head quick-head"><h2>Быстрый переход</h2><div class="quick-actions"><button type="button" class="text-button" data-view="quick-links" aria-label="Настроить закрепы">${icon('sliders')} Настроить</button><button type="button" class="text-button" data-view="catalog">Все разделы ${icon('arrow-right')}</button></div></div>
+      ${featured.length?`<div class="tool-grid" id="quick-grid">${featured.map(tool).join('')}</div>`:'<p class="empty">Пока нет закрепов. Добавьте нужные разделы в настройках.</p>'}
       ${recent.length?`<div class="section-head"><h2>Недавно открытые</h2></div><div class="list-group">${recent.map(s=>listRow(s.title,s.description,s.icon,`data-section="${esc(s.id)}"`)).join('')}</div>`:''}
       <p class="home-note">${icon('lock')} Настройки системы доступны только Master ID.</p>`;
   }
@@ -85,11 +86,43 @@
   function renderCatalogResults(){const rows=model.filter(state.data.sections,{group:state.group,search:state.search});$('catalog-results').innerHTML=rows.length?Object.entries(model.GROUPS).map(([id,title])=>{const selected=rows.filter(s=>s.group===id);return selected.length?`<section class="catalog-group"><h2>${title}</h2><div class="tool-grid">${selected.map(tool).join('')}</div></section>`:'';}).join(''):'<p class="empty">По вашему запросу ничего не найдено.</p>';}
   function preferenceRow(key,title,description,glyph){const checked=state.data.preferences[key]===true;return `<button type="button" class="list-row" role="switch" aria-checked="${checked}" data-preference="${key}" ${!state.data.preferences_available||state.preferenceBusy?'disabled':''}><span class="tool-icon">${icon(glyph)}</span><span class="row-copy"><b>${title}</b><small>${description}</small></span><span class="switch" aria-hidden="true"></span></button>`;}
   function preferences(){return `${!state.data.preferences_available?'<p class="preference-warning">Настройки профиля временно не загрузились. Изменение выключено, чтобы не перезаписать сохранённые значения.</p>':''}<div class="list-group">${preferenceRow('task_notifications','Дополнительные задания','Результаты проверок, прогресс и повышение уровня','sparkles')}${preferenceRow('norm_notifications','Сокращённый норматив','Личные уведомления о включении и отмене','bell')}${preferenceRow('reduce_motion','Уменьшить движение','Без анимации переходов и появления элементов','waves')}</div><p class="preference-note">Служебные ответы, обязательные сообщения безопасности и работа с заявлениями не отключаются. Эти переключатели не меняют ваши доступы.</p>`;}
-  function profile(){const v=state.data.viewer;return `<section class="profile-hero"><div class="avatar" data-avatar></div><h1>${esc(v.nickname||[v.first_name,v.last_name].filter(Boolean).join(' ')||'Личный кабинет')}</h1>${v.username?`<p>@${esc(v.username)}</p>`:''}${roleBadge()}<small>Telegram ID: ${v.telegram_id}</small></section><div class="profile-content"><div class="list-group">${listRow('Моя статистика','Личные показатели и норматив','chart','data-section="my-statistics"')}${listRow('Дополнительные задания','Бонусный баланс и история','sparkles','data-section="additional-tasks"')}${listRow('Все разделы','Каталог доступных и закрытых инструментов','layout','data-view="catalog"')}${v.is_master?listRow('Настройки системы','Нормативы, видимость и журнал','sliders','data-settings'):''}</div><div class="section-head"><h2>Личные настройки</h2></div>${preferences()}<p class="profile-footer">ADMIN CONTROL · YAROSLAVL 68</p></div>`;}
+  function profile(){const v=state.data.viewer;return `<section class="profile-hero"><div class="avatar" data-avatar></div><h1>${esc(v.nickname||[v.first_name,v.last_name].filter(Boolean).join(' ')||'Личный кабинет')}</h1>${v.username?`<p>@${esc(v.username)}</p>`:''}${roleBadge()}<small>Telegram ID: ${v.telegram_id}</small></section><div class="profile-content"><div class="list-group">${listRow('Моя статистика','Личные показатели и норматив','chart','data-section="my-statistics"')}${listRow('Дополнительные задания','Бонусный баланс и история','sparkles','data-section="additional-tasks"')}${listRow('Все разделы','Каталог доступных и закрытых инструментов','layout','data-view="catalog"')}${v.is_master?listRow('Настройки системы','Нормативы, видимость и журнал','sliders','data-settings'):''}</div><div class="section-head"><h2>Личные настройки</h2></div><div class="list-group">${listRow('Закрепы на главной','Выберите разделы для быстрого перехода','pin','data-view="quick-links"')}</div>${preferences()}<p class="profile-footer">ADMIN CONTROL · YAROSLAVL 68</p></div>`;}
   function notifications(){return `<div class="profile-content"><p class="eyebrow">Личные настройки</p><h1 class="page-heading">Уведомления</h1><p class="page-description">Управляйте необязательными личными сообщениями и эффектами интерфейса.</p>${preferences()}</div>`;}
+  function savedPins(){const value=state.data.preferences.pinned_sections;return Array.isArray(value)?value.slice():null;}
+  function canEditPins(){return state.data.preferences_available&&Object.hasOwn(state.data.preferences,'pinned_sections')&&!state.preferenceBusy;}
+  function pinChanges(){return JSON.stringify(state.pinDraft)!==JSON.stringify(savedPins());}
+  function quickLinks(){return `<section class="profile-content"><button type="button" class="text-button pins-back" data-view="profile">${icon('arrow-left')} Профиль</button><p class="eyebrow">Личные настройки</p><h1 class="page-heading">Закрепы на главной</h1><p class="page-description">Выберите до ${model.MAX_PINNED_SECTIONS} разделов для блока «Быстрый переход». Стрелками можно изменить порядок.</p><div id="pins-editor"></div></section>`;}
+  function pinButton(action,section,glyph,label,disabled){return `<button type="button" class="pin-button" data-pin-action="${action}" data-pin-id="${esc(section.id)}" aria-label="${esc(label+': '+section.title)}" title="${esc(label)}" ${disabled?'disabled':''}>${icon(glyph)}</button>`;}
+  function renderPinEditor(){
+    const editable=canEditPins();
+    const selected=model.pinned(state.data.sections,state.pinDraft);
+    const ids=new Set(selected.map(section=>section.id));
+    const remaining=model.pinnable(state.data.sections).filter(section=>!ids.has(section.id));
+    const row=(section,controls)=>`<li class="pin-row"><span class="tool-icon">${icon(section.icon)}</span><span class="row-copy"><b>${esc(section.title)}</b><small>${esc(section.description)}</small></span><span class="pin-controls">${controls}</span></li>`;
+    const selectedRows=selected.map((section,i)=>row(section,pinButton('up',section,'arrow-up','Поднять',!editable||i===0)+pinButton('down',section,'arrow-down','Опустить',!editable||i===selected.length-1)+pinButton('remove',section,'x','Открепить',!editable))).join('');
+    const availableRows=remaining.map(section=>row(section,pinButton('add',section,'plus','Закрепить',!editable||selected.length>=model.MAX_PINNED_SECTIONS))).join('');
+    $('pins-editor').innerHTML=`${!editable&&!state.preferenceBusy?'<p class="preference-warning">Настройки закрепов пока недоступны. Попробуйте переоткрыть приложение.</p>':''}
+      <div class="section-head"><h2>На главной</h2><span class="pins-count">${selected.length} из ${model.MAX_PINNED_SECTIONS}</span></div>
+      ${selectedRows?`<ol class="list-group pin-list">${selectedRows}</ol>`:'<p class="empty">Нет закреплённых разделов.</p>'}
+      ${availableRows?`<div class="section-head"><h2>Доступные разделы</h2></div><ul class="list-group pin-list">${availableRows}</ul>`:''}
+      <div class="pins-actions"><button type="button" class="primary-button" id="save-pins" ${!editable||!pinChanges()?'disabled':''}>${state.preferenceBusy?'Сохраняем…':'Сохранить'}</button><button type="button" class="text-button" id="reset-pins" ${!editable||state.pinDraft===null?'disabled':''}>Вернуть стандартные</button></div>`;
+  }
+  function editPins(button){
+    if(state.view!=='quick-links'||!canEditPins())return;
+    const id=button.dataset.pinId,action=button.dataset.pinAction;
+    const ids=model.pinned(state.data.sections,state.pinDraft).map(section=>section.id);
+    const index=ids.indexOf(id);
+    if(action==='add'&&index<0&&ids.length<model.MAX_PINNED_SECTIONS&&model.pinnable(state.data.sections).some(section=>section.id===id))ids.push(id);
+    else if(action==='remove'&&index>=0)ids.splice(index,1);
+    else if((action==='up'||action==='down')&&index>=0){const next=index+(action==='up'?-1:1);if(next<0||next>=ids.length)return;[ids[index],ids[next]]=[ids[next],ids[index]];}
+    else return;
+    state.pinDraft=ids;renderPinEditor();
+    const controls=[...$('pins-editor').querySelectorAll('[data-pin-id]:not(:disabled)')].filter(el=>el.dataset.pinId===id);
+    (controls.find(el=>el.dataset.pinAction===action)||controls[0]||$('save-pins')).focus({preventScroll:true});
+  }
   function updateDock(selected){const index=selected==='home'?0:selected==='catalog'?1:selected==='additional-tasks'?2:3;$('admin-app').querySelectorAll('.app-dock>button').forEach((button,i)=>{if(i===index)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');});document.querySelector('.dock-selection').style.transform=`translateX(${index*100}%)`;}
   function updateNativeBack(show){try{if(show)tg?.BackButton?.show();else tg?.BackButton?.hide();}catch{}}
-  function showView(view){if(!state.data)return;closeFrame();state.view=['home','profile','notifications','catalog'].includes(view)?view:'home';$('app-main').hidden=false;$('app-main').classList.remove('enter');$('app-main').innerHTML=state.view==='home'?home():state.view==='profile'?profile():state.view==='notifications'?notifications():catalog();if(state.view==='catalog')renderCatalogResults();avatars();void $('app-main').offsetWidth;$('app-main').classList.add('enter');updateDock(state.view==='notifications'?'profile':state.view);updateNativeBack(state.view!=='home');window.scrollTo({top:0,behavior:'instant'});}
+  function showView(view){if(!state.data)return;closeFrame();state.view=['home','profile','notifications','catalog','quick-links'].includes(view)?view:'home';$('app-main').hidden=false;$('app-main').classList.remove('enter');$('app-main').innerHTML=state.view==='home'?home():state.view==='profile'?profile():state.view==='notifications'?notifications():state.view==='quick-links'?quickLinks():catalog();if(state.view==='catalog')renderCatalogResults();if(state.view==='quick-links'){state.pinDraft=savedPins();renderPinEditor();}avatars();void $('app-main').offsetWidth;$('app-main').classList.add('enter');updateDock(['notifications','quick-links'].includes(state.view)?'profile':state.view);updateNativeBack(state.view!=='home');window.scrollTo({top:0,behavior:'instant'});}
   function resolveTarget(raw){return model.target(raw,state.data.sections,base,state.data.viewer);}
   function moduleBack(){try{const dialog=state.frame?.contentDocument?.querySelector('dialog[open]');if(dialog){dialog.close();return;}}catch{}guarded(()=>{if(state.moduleURL){const current=new URL(state.moduleURL);if(current.pathname.endsWith('/dashboard.html')&&current.searchParams.has('admin_id')&&state.data?.sections.some(s=>s.id==='administration'&&s.allowed)){void openSection('administration').catch(e=>toast(e.message));return;}}showView('catalog');});}
   function frameError(text){closeFrame();$('app-main').hidden=false;$('app-main').replaceChildren();const panel=document.createElement('div');panel.className='module-error';panel.textContent=text;const button=document.createElement('button');button.type='button';button.className='primary-button';button.textContent='К разделам';button.addEventListener('click',()=>showView('catalog'));panel.append(document.createElement('br'),button);$('app-main').append(panel);}
@@ -150,8 +183,29 @@
     getContext(child){if(!state.frame||state.frame.contentWindow!==child||!state.data)return null;try{if(!resolveTarget(child.location.href))return null;}catch{return null;}return {telegram:tg,viewer:{...state.data.viewer},preferences:{...state.data.preferences}};},
     navigate(raw){const target=state.data&&resolveTarget(raw);if(!target)return false;guarded(()=>void openSection(target.section.id,target.url.href).catch(e=>toast(e.message)));return true;},
   });
-  document.addEventListener('click',event=>{const button=event.target.closest('button');if(!button||button.disabled)return;if(button.dataset.view){guarded(()=>showView(button.dataset.view));return;}if(button.dataset.section){guarded(()=>void openSection(button.dataset.section).catch(e=>toast(e.message)));return;}if(button.dataset.group){state.group=button.dataset.group;showView('catalog');return;}if(button.hasAttribute('data-settings')){guarded(()=>{state.group='settings';state.search='';showView('catalog');});return;}if(button.dataset.preference){void savePreference(button.dataset.preference);}});
-  async function savePreference(key){if(state.preferenceBusy||!state.data.preferences_available)return;state.preferenceBusy=true;const value=!state.data.preferences[key];document.querySelectorAll('[data-preference]').forEach(b=>b.disabled=true);try{const result=await api('save_preferences',{preferences:{[key]:value}});state.data.preferences=result.preferences;applyPreferences();showView(state.view);toast('Настройка сохранена');}catch(error){toast(`Настройка не сохранена: ${error.message}`);}finally{state.preferenceBusy=false;document.querySelectorAll('[data-preference]').forEach(b=>b.disabled=!state.data.preferences_available);}}
+  document.addEventListener('click',event=>{const button=event.target.closest('button');if(!button||button.disabled)return;if(button.dataset.view){guarded(()=>showView(button.dataset.view));return;}if(button.dataset.section){guarded(()=>void openSection(button.dataset.section).catch(e=>toast(e.message)));return;}if(button.dataset.group){state.group=button.dataset.group;showView('catalog');return;}if(button.hasAttribute('data-settings')){guarded(()=>{state.group='settings';state.search='';showView('catalog');});return;}if(button.dataset.preference){void savePreferences({[button.dataset.preference]:!state.data.preferences[button.dataset.preference]});return;}if(button.dataset.pinAction){editPins(button);return;}if(button.id==='reset-pins'&&canEditPins()){state.pinDraft=null;renderPinEditor();$('save-pins').focus({preventScroll:true});}if(button.id==='save-pins'&&canEditPins()&&pinChanges())void savePreferences({pinned_sections:state.pinDraft});});
+  async function savePreferences(changes){
+    if(state.preferenceBusy||!state.data?.preferences_available)return;
+    const pins=Object.hasOwn(changes,'pinned_sections');
+    const viewerId=state.data.viewer.telegram_id;
+    state.preferenceBusy=true;
+    document.querySelectorAll('[data-preference]').forEach(button=>button.disabled=true);
+    if(state.view==='quick-links')renderPinEditor();
+    let saved=false;
+    try{
+      const result=await api('save_preferences',{preferences:changes});
+      if(state.data?.viewer.telegram_id!==viewerId)return;
+      state.data.preferences=result.preferences;applyPreferences();saved=true;
+      toast(pins?'Закрепы сохранены':'Настройка сохранена');
+    }catch(error){toast(`Не удалось сохранить: ${error.message}`);}
+    finally{
+      state.preferenceBusy=false;
+      if(state.view==='quick-links'&&state.data){
+        if(pins&&saved)showView('home');else renderPinEditor();
+      }else if(saved&&['home','profile','notifications'].includes(state.view))showView(state.view);
+      document.querySelectorAll('[data-preference]').forEach(button=>button.disabled=!state.data?.preferences_available);
+    }
+  }
   document.addEventListener('input',event=>{if(event.target.id==='catalog-search'){state.search=event.target.value;renderCatalogResults();}});
   $('retry-bootstrap').addEventListener('click',()=>void bootstrap());
   $('module-back').addEventListener('click',moduleBack);
@@ -164,7 +218,7 @@
   for(const id of ['close-access','confirm-access'])$(id).addEventListener('click',()=>$('access-dialog').close());
   $('access-dialog').addEventListener('click',event=>{if(event.target===$('access-dialog'))$('access-dialog').close();});
   tg?.ready();tg?.expand();try{tg?.setHeaderColor?.('#08080a');tg?.setBackgroundColor?.('#08080a');tg?.setBottomBarColor?.('#08080a');}catch{}
-  tg?.onEvent?.('backButtonClicked',()=>{if($('leave-dialog').open){$('leave-dialog').close();return;}if($('access-dialog').open){$('access-dialog').close();return;}if(state.view==='module')moduleBack();else showView('home');});
+  tg?.onEvent?.('backButtonClicked',()=>{if($('leave-dialog').open){$('leave-dialog').close();return;}if($('access-dialog').open){$('access-dialog').close();return;}if(state.view==='module')moduleBack();else showView(state.view==='quick-links'?'profile':'home');});
   window.addEventListener('pagehide',()=>{bootstrapRequest?.abort();closeFrame();viewport.destroy();clearTimeout(toastTimer);});
   initIcons();void bootstrap();
 })();
