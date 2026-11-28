@@ -78,6 +78,8 @@ html[data-ac-theme] .tracker-workspace .date-chip.active { border-color:#9c4850;
 .tracker-workspace .load-fill, .tracker-workspace .day-load span { background:#70cfa0; }
 .tracker-sync { padding-top:7px; color:var(--tracker-dim); font-size:12px; }
 .tracker-sync-error { color:var(--tracker-cherry); }
+.tracker-schedule-note { margin:9px 0 0; color:var(--tracker-dim); font-size:12px; line-height:1.45; }
+.tracker-workspace .registry-filters { grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr)); }
 .tracker-workspace .section-head h2 { font-size:18px; font-weight:680; letter-spacing:-.025em; }
 .tracker-agenda .tasks, .tracker-agenda .day-group-tasks { gap:5px; }
 .tracker-agenda .day-group-head h3 { font-size:13px; }

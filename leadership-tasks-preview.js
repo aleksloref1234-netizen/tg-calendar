@@ -68,11 +68,17 @@
 
   let liveWeekStart = null;
   let progressTimer;
+  let lastClock;
+  const moscowClockFormat = new Intl.DateTimeFormat('en-GB', {
+    timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+  });
   const state = {
     role: 'main',
-    dateMode: PREVIEW_MODE ? todayIso() : moscowTodayIso(),
+    dateMode: currentToday(),
     planWeek: 0,
     masterPriority: 'all',
+    masterWeek: 0,
     masterStatus: 'all',
     masterRole: 'all',
     masterSearch: '',
@@ -210,21 +216,43 @@
     return `${year}-${month}-${day}`;
   }
 
-  function todayIso() { return localIso(new Date()); }
+  function moscowClock() {
+    const instant = Math.floor(Date.now() / 60000);
+    if (lastClock?.instant !== instant) {
+      const parts = moscowClockFormat.formatToParts(new Date());
+      const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
+      lastClock = {
+        instant, date: value.year + '-' + value.month + '-' + value.day,
+        minutes: Number(value.hour) * 60 + Number(value.minute)
+      };
+    }
+    return lastClock;
+  }
 
-  function moscowTodayIso() {
-    const parts = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit'
-    }).formatToParts(new Date());
-    const value = Object.fromEntries(parts.map(part => [part.type, part.value]));
-    return `${value.year}-${value.month}-${value.day}`;
+  function dueMinutes(value) {
+    const result = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(value || '').trim());
+    const hour = Number(result?.[1] || 0), minute = Number(result?.[2] || 0);
+    return hour < 24 && minute < 60 ? hour * 60 + minute : 0;
+  }
+
+  function hasPassedDeadline(item) {
+    const clock = moscowClock();
+    const due = dueMinutes(item.due);
+    return item.date < clock.date || (item.date === clock.date && due > 0 && clock.minutes >= due);
+  }
+
+  function unavailableMarkMessage(item) {
+    return item && hasPassedDeadline(item)
+      ? 'Срок задачи истёк. Отметка недоступна.'
+      : 'Отметка доступна только в день задачи, до указанного срока по МСК.';
   }
 
   function canMarkTask(item) {
-    return PREVIEW_MODE || item.date === moscowTodayIso();
+    return item.date === currentToday() && !hasPassedDeadline(item);
   }
 
-  function currentToday() { return PREVIEW_MODE ? todayIso() : moscowTodayIso(); }
+  function currentToday() { return moscowClock().date; }
+  function isDailyTask(item) { return item?.repeat === 'Ежедневно' || (item?.fixed === true && item.weekdays?.length === 7); }
 
   function mondayOf(base = new Date(), weekOffset = 0) {
     const date = new Date(base);
@@ -251,7 +279,7 @@
   }
 
   function initialStatus(id, date) {
-    const today = todayIso();
+    const today = currentToday();
     if (date < today) return hash(id) % 7 === 0 ? 'failed' : 'done';
     if (date === today) return hash(id) % 3 === 0 ? 'done' : 'todo';
     return 'todo';
@@ -488,7 +516,7 @@
   }
 
   function isRisk(item) {
-    return item.status === 'failed' || (item.status === 'todo' && item.date < currentToday());
+    return item.status === 'failed' || (item.status === 'todo' && hasPassedDeadline(item));
   }
 
   function timeLabel(item) {
@@ -599,7 +627,7 @@
         + escapeHtml(item.title) + '"' + (item.pending ? ' disabled' : '') + '>' + taskBadge(item.icon,{mark:'square'}) + '</button>'
         : '<span class="tracker-row-icon" aria-hidden="true">' + taskBadge(item.icon,{mark:risk ? 'alert' : item.status === 'done' ? 'check' : ''}) + '</span>')
       + '<button class="tracker-row-open" type="button" data-open-task="' + id + '"><b>' + escapeHtml(item.title)
-      + '</b><small>' + escapeHtml(subtitle) + '</small></button><span class="tracker-row-time">' + escapeHtml(timeLabel(item)) + '</span></article>';
+      + '</b><small>' + escapeHtml(subtitle + (isDailyTask(item) ? ' · Ежедневно' : '')) + '</small></button><span class="tracker-row-time">' + escapeHtml(timeLabel(item)) + '</span></article>';
   }
 
   function renderBoard() {
@@ -649,7 +677,7 @@
     const risk = isRisk(item), role = getRole(item.role);
     return '<button class="tracker-board-task" type="button" data-open-task="' + escapeHtml(item.id) + '" data-risk="' + risk + '">'
       + taskBadge(item.icon,{mark:risk ? 'alert' : item.status === 'done' ? 'check' : ''})
-      + '<span><b>' + escapeHtml(item.title) + '</b><small>' + escapeHtml(role.title) + '</small><em>'
+      + '<span><b>' + escapeHtml(item.title) + '</b><small>' + escapeHtml(role.title + (isDailyTask(item) ? ' · Ежедневно' : '')) + '</small><em>'
       + escapeHtml(formatDate(item.date,{day:'numeric',month:'short'}) + ' · ' + timeLabel(item)
         + (risk ? ' · ' + (item.status === 'failed' ? 'Не выполнено' : 'Просрочено') : '')) + '</em></span></button>';
   }
@@ -663,7 +691,8 @@
     if (index < 0) return;
     const current = state.tasks[index];
     if (!canMarkTask(current)) {
-      showToast('Отметка доступна только в день задачи до 00:00 МСК');
+      showToast(unavailableMarkMessage(current));
+      renderAll();
       return;
     }
     if (!PREVIEW_MODE) {
@@ -686,7 +715,8 @@
     }
     const item = state.tasks.find(taskItem => taskItem.id === id);
     if (!item || !canMarkTask(item)) {
-      showToast('Отметка доступна только в день задачи до 00:00 МСК');
+      showToast(unavailableMarkMessage(item));
+      renderAll();
       return;
     }
     state.activeTask = id;
@@ -739,6 +769,9 @@
     document.getElementById('task-detail-description').textContent = item.description || 'Описание для этой задачи пока не добавлено.';
     const readonly = isGaTeamPreview() || item.pending;
     const closedDay = !canMarkTask(item);
+    const deadlineNote = document.getElementById('task-detail-deadline');
+    deadlineNote.hidden = readonly || !closedDay;
+    deadlineNote.textContent = closedDay ? unavailableMarkMessage(item) : '';
     document.getElementById('detail-reopen').hidden = readonly || closedDay || item.status === 'todo';
     document.getElementById('detail-fail').hidden = readonly || closedDay || item.status !== 'todo';
     document.getElementById('detail-done').hidden = readonly || closedDay || item.status !== 'todo';
@@ -750,7 +783,7 @@
     const cards = roles.map(role => {
       const roleTasks = state.tasks.filter(item => item.role === role.id && currentWeek.includes(item.date));
       const done = roleTasks.filter(item => item.status === 'done').length;
-      const risk = roleTasks.filter(item => item.status === 'failed' || (item.status === 'todo' && item.date < todayIso())).length;
+      const risk = roleTasks.filter(isRisk).length;
       const minutes = roleTasks.reduce((sum, item) => sum + item.minutes, 0);
       return { role, tasks: roleTasks, done, risk, minutes, progress: roleTasks.length ? Math.round(done / roleTasks.length * 100) : 0 };
     });
@@ -849,8 +882,10 @@
     const list = document.getElementById('master-registry');
     if (!list) return;
     const query = state.masterSearch.trim().toLocaleLowerCase('ru-RU');
+    const dates = weekDates(state.masterWeek);
+    document.getElementById('master-week-filter').value = String(state.masterWeek);
     const items = state.tasks
-      .filter(item => weekDates().includes(item.date))
+      .filter(item => dates.includes(item.date))
       .filter(item => state.masterPriority === 'all' || item.priority === state.masterPriority)
       .filter(item => state.masterStatus === 'all' || item.status === state.masterStatus)
       .filter(item => state.masterRole === 'all' || item.role === state.masterRole)
@@ -864,7 +899,7 @@
     }
     list.innerHTML = items.map(item => `<article class="card registry-item" data-edit-task="${item.id}" tabindex="0" role="button" aria-label="Открыть и изменить задачу ${escapeHtml(item.title)}">
       <div class="registry-top"><div><div class="task-overline"><span class="tag ${item.priority}">${priorityLabel(item.priority)}</span><span class="tag">${escapeHtml(getRole(item.role).title)}</span><span class="tag ${item.status === 'done' ? 'done' : item.status === 'failed' ? 'high' : 'blue'}">${statusLabel(item.status)}</span></div><div class="task-title tracker-registry-title">${taskBadge(item.icon)}<span>${escapeHtml(item.title)}</span></div></div><div class="registry-date">${formatDate(item.date, { weekday: 'short', day: '2-digit', month: '2-digit' })}<strong>${item.due}</strong></div></div>
-      <div class="task-meta">${[visibleCategory(item.category), item.fixed ? 'фиксированный день' : 'разрешена недельная ротация', 'нажмите, чтобы изменить'].filter(Boolean).map(escapeHtml).join(' · ')}</div>
+      <div class="task-meta">${[visibleCategory(item.category), isDailyTask(item) ? 'Ежедневно' : item.fixed ? 'фиксированный день' : 'разрешена недельная ротация', 'нажмите, чтобы изменить'].filter(Boolean).map(escapeHtml).join(' · ')}</div>
     </article>`).join('');
     document.querySelectorAll('[data-edit-task]').forEach(card => {
       card.addEventListener('click', () => openTaskDetails(card.dataset.editTask));
@@ -888,12 +923,15 @@
     document.getElementById('edit-task-role').value = item.role;
     document.getElementById('edit-task-priority').value = item.priority;
     document.getElementById('edit-task-date').value = item.date;
+    document.getElementById('edit-task-date').disabled = isDailyTask(item);
     document.getElementById('edit-task-due').value = item.due;
     document.getElementById('edit-task-minutes').value = item.minutes;
     document.getElementById('edit-task-status').value = item.status;
     const rotation = document.getElementById('edit-task-rotation');
     rotation.checked = !item.fixed;
-    rotation.disabled = item.priority === 'high';
+    rotation.disabled = item.priority === 'high' || isDailyTask(item);
+    document.getElementById('edit-task-rotation-field').hidden = isDailyTask(item);
+    document.getElementById('edit-task-repeat-note').hidden = !isDailyTask(item);
     document.getElementById('edit-task-history').innerHTML = historyMarkup(item);
     const revokeButton = document.getElementById('revoke-task-completion');
     if (revokeButton) revokeButton.hidden = item.status !== 'done';
@@ -1086,6 +1124,25 @@
     }
   }
 
+  function previewStartDate(due) {
+    const date = new Date(currentToday() + 'T12:00:00');
+    const deadline = dueMinutes(due);
+    if (deadline && moscowClock().minutes >= deadline) date.setDate(date.getDate() + 1);
+    return localIso(date);
+  }
+
+  function previewBalancedDate(role, start) {
+    const monday = mondayOf(new Date(start + 'T12:00:00'));
+    return allDays().map(day => {
+      const current = new Date(monday);
+      current.setDate(monday.getDate() + day);
+      const date = localIso(current);
+      const planned = state.tasks.filter(item => item.role === role && item.date === date);
+      return { date, count: planned.length, minutes: planned.reduce((sum,item) => sum + item.minutes,0) };
+    }).filter(item => item.date >= start)
+      .sort((a,b) => a.count - b.count || a.minutes - b.minutes || a.date.localeCompare(b.date))[0].date;
+  }
+
   function initMasterControls() {
     const form = document.getElementById('master-task-form');
     if (!form) return;
@@ -1093,17 +1150,38 @@
     initMasterRoleOptions();
     const registryRoleFilter = document.getElementById('master-role-filter');
     const daySelect = document.getElementById('task-day');
-    daySelect.innerHTML = DAY_NAMES.map((day, index) => `<option value="${index}">${day}</option>`).join('');
-    daySelect.value = String((new Date().getDay() + 6) % 7);
+    const repeatSelect = document.getElementById('task-repeat');
+    const dayField = document.getElementById('task-day-field');
+    const repeatNote = document.getElementById('task-repeat-note');
+    const rotationField = document.getElementById('task-rotation-field');
+    daySelect.innerHTML = '<option value="auto">Подобрать день</option>' + DAY_NAMES.map((day, index) => `<option value="${index}">${day}</option>`).join('');
+    const setDefaultDay = () => { daySelect.value = String(Math.max(0, weekDates().indexOf(currentToday()))); };
+    setDefaultDay();
     const prioritySelect = document.getElementById('task-priority');
     const rotationCheckbox = document.getElementById('task-rotation');
-    const applyPriorityRule = () => {
-      const critical = prioritySelect.value === 'high';
-      rotationCheckbox.disabled = critical;
-      if (critical) rotationCheckbox.checked = false;
+    const applyScheduleRule = () => {
+      const daily = repeatSelect.value === 'daily';
+      const balance = !daily && daySelect.value === 'auto';
+      dayField.hidden = daily;
+      daySelect.disabled = daily;
+      rotationField.hidden = daily;
+      rotationCheckbox.disabled = daily || prioritySelect.value === 'high';
+      if (rotationCheckbox.disabled) rotationCheckbox.checked = false;
+      repeatNote.hidden = !daily && !balance;
+      repeatNote.textContent = daily
+        ? 'Отдельная отметка каждый день. Если срок на сегодня уже прошёл, задача начнётся завтра.'
+        : balance ? 'Подберём менее загруженный день для этой должности. Дни с истёкшим сроком не рассматриваются.' : '';
     };
-    prioritySelect.addEventListener('change', applyPriorityRule);
-    applyPriorityRule();
+    for (const control of [prioritySelect, repeatSelect, daySelect]) control.addEventListener('change', applyScheduleRule);
+    applyScheduleRule();
+    const resetTaskForm = () => {
+      form.reset();
+      setTaskIcon('task','list');
+      document.getElementById('task-due').value = DEFAULT_DUE_TIME;
+      document.getElementById('task-minutes').value = '30';
+      setDefaultDay();
+      applyScheduleRule();
+    };
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const title = document.getElementById('task-title').value.trim();
@@ -1112,72 +1190,87 @@
         return;
       }
       const role = roleSelect.value;
-      const plannedDay = Number(document.getElementById('task-day').value);
+      const daily = repeatSelect.value === 'daily';
+      const balance = !daily && daySelect.value === 'auto';
+      const repeat = daily ? 'daily' : 'weekly';
+      const plannedDay = Number(daySelect.value);
       const priority = prioritySelect.value;
-      const allowRotation = priority !== 'high' && rotationCheckbox.checked;
+      const allowRotation = !daily && priority !== 'high' && rotationCheckbox.checked;
       const selectedIcon = chosenTaskIcon('task');
-      const date = weekDates()[plannedDay];
+      const date = daily || balance ? undefined : weekDates()[plannedDay];
+      const due = document.getElementById('task-due').value || DEFAULT_DUE_TIME;
+      const minutes = Math.max(5, Math.min(480, Number(document.getElementById('task-minutes').value) || 30));
+      const description = document.getElementById('task-description').value.trim();
+      function createdMessage(first) {
+        if (!first || (!daily && !balance)) return 'Задача добавлена в реестр';
+        const display = formatDate(first, { day:'numeric', month:'long' });
+        return daily ? 'Ежедневная задача с ' + display : 'Задача поставлена на ' + display;
+      }
       if (!PREVIEW_MODE) {
         showToast('Задача принята');
         try {
-          await apiRequest('create_task', {
+          const created = await apiRequest('create_task', {
             title,
             icon: selectedIcon,
-            description: document.getElementById('task-description').value.trim(),
+            description,
             role_id: role,
             date,
-            due_time: document.getElementById('task-due').value || DEFAULT_DUE_TIME,
-            duration_minutes: Math.max(5, Math.min(480, Number(document.getElementById('task-minutes').value) || 30)),
+            repeat,
+            balance_day: balance,
+            due_time: due,
+            duration_minutes: minutes,
             priority,
             rotation_allowed: allowRotation
           });
-          form.reset();
-          setTaskIcon('task','list');
-          document.getElementById('task-due').value = DEFAULT_DUE_TIME;
-          document.getElementById('task-minutes').value = '30';
-          daySelect.value = String((new Date().getDay() + 6) % 7);
-          applyPriorityRule();
+          resetTaskForm();
           await loadLiveData({ quiet: true });
+          state.masterWeek = weekDates(1).includes(created.first_date) ? 1 : 0;
+          renderMasterRegistry();
           openView('registry');
-          showToast('Задача добавлена в реестр');
+          showToast(createdMessage(created.first_date));
         } catch (error) {
           showToast(error.message || 'Не удалось добавить задачу');
         }
         return;
       }
-      state.tasks.push({
-        id: `custom-${Date.now()}`,
-        key: `custom-${Date.now()}`,
+      const start = previewStartDate(due);
+      const first = daily ? start : balance ? previewBalancedDate(role,start) : date;
+      const visibleDays = daily ? [...weekDates(), ...weekDates(1)].filter(day => day >= first) : [first];
+      const key = `custom-${Date.now()}`;
+      state.tasks.push(...visibleDays.map(day => ({
+        id: key + ':' + day,
+        task_id: key,
+        key,
         role,
-        date,
-        baseDay: plannedDay,
-        plannedDay,
+        date: day,
+        baseDay: (new Date(day + 'T12:00:00').getDay() + 6) % 7,
+        plannedDay: (new Date(day + 'T12:00:00').getDay() + 6) % 7,
         title,
         icon: selectedIcon,
-        description: document.getElementById('task-description').value.trim(),
+        description,
         category: 'Поручение ГА',
-        due: document.getElementById('task-due').value || DEFAULT_DUE_TIME,
-        minutes: Math.max(5, Math.min(480, Number(document.getElementById('task-minutes').value) || 30)),
+        due,
+        minutes,
         priority,
         fixed: !allowRotation,
-        repeat: allowRotation ? 'Раз в неделю с ротацией' : 'Фиксированный день',
+        repeat: daily ? 'Ежедневно' : allowRotation ? 'Раз в неделю с ротацией' : 'Раз в неделю',
         status: 'todo',
         completedAt: '',
         history: [{ at: nowStamp(), text: 'Задача поставлена ГА' }]
-      });
+      })));
       saveTasks();
-      form.reset();
-      setTaskIcon('task','list');
-      document.getElementById('task-due').value = DEFAULT_DUE_TIME;
-      document.getElementById('task-minutes').value = '30';
-      daySelect.value = String((new Date().getDay() + 6) % 7);
-      applyPriorityRule();
+      resetTaskForm();
+      state.masterWeek = weekDates(1).includes(first) ? 1 : 0;
       renderAll();
       openView('registry');
-      showToast('Задача добавлена в реестр');
+      showToast(createdMessage(first));
     });
 
     const priorityFilter = document.getElementById('master-priority-filter');
+    document.getElementById('master-week-filter').addEventListener('change', event => {
+      state.masterWeek = Number(event.target.value);
+      renderMasterRegistry();
+    });
     if (priorityFilter) priorityFilter.addEventListener('change', () => {
       state.masterPriority = priorityFilter.value;
       renderMasterRegistry();
@@ -1200,8 +1293,8 @@
     if (editPriority) editPriority.addEventListener('change', () => {
       const rotation = document.getElementById('edit-task-rotation');
       const critical = editPriority.value === 'high';
-      rotation.disabled = critical;
-      if (critical) rotation.checked = false;
+      rotation.disabled = critical || isDailyTask(state.tasks.find(item => item.id === state.activeTask));
+      if (rotation.disabled) rotation.checked = false;
     });
   }
 

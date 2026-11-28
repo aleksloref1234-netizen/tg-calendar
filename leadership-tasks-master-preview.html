@@ -9,7 +9,7 @@
   <script src="webapp-watermark.js" defer></script>
   <link rel="stylesheet" href="leadership-tasks-preview.css?v=20261119-1">
   <link rel="stylesheet" href="yaroslavl-theme.css?v=20261119-1">
-  <link rel="stylesheet" href="leadership-tasks-workspace.css?v=3">
+  <link rel="stylesheet" href="leadership-tasks-workspace.css?v=4">
 </head>
 <body data-mode="master" data-tracker-view="board" class="tracker-workspace">
   <main>
@@ -121,11 +121,13 @@
             </fieldset>
             <label class="field"><span>Должность</span><select id="task-role"></select></label>
             <label class="field"><span>Приоритет</span><select id="task-priority"><option value="high">Критический</option><option value="medium">Высокий</option><option value="normal" selected>Плановый</option></select></label>
-            <label class="field"><span>День выполнения</span><select id="task-day"></select></label>
+            <label class="field"><span>Повторение</span><select id="task-repeat"><option value="weekly">Раз в неделю</option><option value="daily">Каждый день</option></select></label>
+            <label class="field" id="task-day-field"><span>День выполнения</span><select id="task-day"></select></label>
             <label class="field"><span>Срок</span><input id="task-due" type="time" value="00:00"></label>
             <label class="field"><span>Расчётное время, минут</span><input id="task-minutes" type="number" min="5" max="480" step="5" value="30"></label>
           </div>
-          <label class="check-field"><input id="task-rotation" type="checkbox"><span>Разрешить менять день на следующей неделе. Ответственный руководитель не меняется.</span></label>
+          <label class="check-field" id="task-rotation-field"><input id="task-rotation" type="checkbox"><span>Разрешить менять день на следующей неделе. Ответственный руководитель не меняется.</span></label>
+          <p class="tracker-schedule-note" id="task-repeat-note" hidden></p>
           <div class="form-actions"><button class="btn primary" type="submit">Добавить задачу</button></div>
         </form>
       </article>
@@ -144,6 +146,7 @@
       <div class="card registry-toolbar registry-filters">
         <div class="registry-filter-summary"><div class="rule-name">Фильтры реестра</div><div class="rule-note" id="registry-count">0 задач</div></div>
         <input id="master-search-filter" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию">
+        <select id="master-week-filter" aria-label="Неделя реестра"><option value="0">Эта неделя</option><option value="1">Следующая неделя</option></select>
         <select id="master-role-filter" aria-label="Фильтр должности"><option value="all">Все должности</option></select>
         <select id="master-priority-filter" aria-label="Фильтр приоритета"><option value="all">Все приоритеты</option><option value="high">Критические</option><option value="medium">Высокие</option><option value="normal">Плановые</option></select>
         <select id="master-status-filter" aria-label="Фильтр статуса"><option value="all">Все статусы</option><option value="todo">К выполнению</option><option value="done">Выполнено</option><option value="failed">Не выполнено</option></select>
@@ -181,7 +184,8 @@
         <label class="field"><span>Расчётное время, минут</span><input id="edit-task-minutes" type="number" min="5" max="480" step="5"></label>
         <label class="field"><span>Статус</span><select id="edit-task-status"><option value="todo">К выполнению</option><option value="done">Выполнено</option><option value="failed">Не выполнено</option></select></label>
       </div>
-      <label class="check-field"><input id="edit-task-rotation" type="checkbox"><span>Разрешить переносить задачу между днями. Ответственный руководитель остаётся прежним.</span></label>
+      <label class="check-field" id="edit-task-rotation-field"><input id="edit-task-rotation" type="checkbox"><span>Разрешить переносить задачу между днями. Ответственный руководитель остаётся прежним.</span></label>
+      <p class="tracker-schedule-note" id="edit-task-repeat-note" hidden>Ежедневно · отдельная отметка на каждый день.</p>
       <div class="history-block">
         <div class="history-title">История изменений</div>
         <div class="history-list" id="edit-task-history"></div>
@@ -213,6 +217,6 @@
 
   <div class="toast" id="toast" aria-live="polite"></div>
   <script src="leadership-task-marks.js?v=1"></script>
-  <script src="leadership-tasks-preview.js?v=20261128-3"></script>
+  <script src="leadership-tasks-preview.js?v=20261128-4"></script>
 </body>
 </html>
