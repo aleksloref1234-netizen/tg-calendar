@@ -68,30 +68,38 @@ test('the training center header reuses the home logo and keeps its title and av
 test('every themed entry has snow; only the pages with the mark load the decoration', () => {
   for (const page of pages) {
     const html = read(page + '.html');
-    assert.match(html, /href="yaroslavl-winter\.css\?v=20261129-1"/, page);
-    assert.match(html, /src="yaroslavl-winter\.js\?v=20261129-1" defer/, page);
+    assert.match(html, /href="yaroslavl-winter\.css\?v=20261129-2"/, page);
+    assert.match(html, /src="yaroslavl-winter\.js\?v=20261129-2" defer/, page);
     assert.equal(html.includes('yaroslavl-winter-brand.js'), ['app','training-center'].includes(page), page);
     assert.equal(html.includes('yaroslavl-winter-brand.css'), ['app','training-center'].includes(page), page);
   }
   new vm.Script(read('yaroslavl-winter-brand.js'));
 });
 
-function winterFixture({embed=false,parentSnow=false,date='2026-11-29T13:00:00Z'}={}) {
+function winterFixture({embed=false,parentSnow=false,date='2026-11-29T13:00:00Z',withBanners=false}={}) {
   const attributes=new Set(['data-ac-theme']);
   const events=new Map();
   const node=()=>({
-    children:[],style:{setProperty(){}},setAttribute(){},removed:false,
+    children:[],style:{setProperty(){}},attributes:new Map(),setAttribute(key,value){this.attributes.set(key,value);},removed:false,
+    dataset:{},classes:new Set(),classList:{contains(key){return this.node.classes.has(key)},add(key){this.node.classes.add(key)}},
     append(...children){this.children.push(...children);},remove(){this.removed=true;},
   });
+  const banner=makeNode(),course=makeNode();
+  let courseBanner=makeNode(),observer=null;
+  function makeNode(){const el=node();el.classList.node=el;return el;}
+  course.querySelectorAll=()=>[courseBanner];
   const root={dataset:{},hasAttribute:name=>attributes.has(name),setAttribute:name=>attributes.add(name),
     removeAttribute:name=>attributes.delete(name),toggleAttribute(name,on){on?attributes.add(name):attributes.delete(name);}};
-  const document={documentElement:root,body:node(),hidden:false,createElement:node,createDocumentFragment:node,
+  const document={documentElement:root,body:makeNode(),hidden:false,createElement:makeNode,createElementNS:makeNode,createDocumentFragment:makeNode,
+    querySelectorAll:()=>withBanners?[banner]:[],getElementById:id=>withBanners&&id==='courseView'?course:null,
     addEventListener(name,fn){events.set(name,fn);},removeEventListener(name){events.delete(name);}};
   let now=Date.parse(date);
   const window={};
   window.parent=embed?{document:{documentElement:{dataset:{acWinterSnow:parentSnow?'1':undefined}}}}:window;
-  vm.runInNewContext(read('yaroslavl-winter.js'),{window,document,Date:{UTC:Date.UTC,now:()=>now}});
-  return {attributes,document,root,events,setDate(value){now=Date.parse(value);}};
+  class Observer{constructor(callback){this.callback=callback;observer=this;}observe(el,options){this.node=el;this.options=options;}disconnect(){this.disconnected=true;}}
+  vm.runInNewContext(read('yaroslavl-winter.js'),{window,document,MutationObserver:Observer,Date:{UTC:Date.UTC,now:()=>now}});
+  return {attributes,document,root,events,banner,observer,replaceBanner(){courseBanner=makeNode();observer.callback();return courseBanner;},
+    setDate(value){now=Date.parse(value);}};
 }
 
 test('snow is decorative, uses one layer across a shell and its iframe, and pauses offscreen', () => {
@@ -125,4 +133,20 @@ test('the seasonal layers stop after 14 January Moscow time, even on a resumed t
     assert.ok(!open.attributes.has('data-ac-winter'));
     if(!embedded)assert.equal(open.document.body.children[0].removed,true);
   }
+});
+
+test('banner garlands are decorative and also follow newly rendered Academy banners', () => {
+  const fixture=winterFixture({withBanners:true,embed:true,parentSnow:true});
+  const ornament=fixture.banner.children[0];
+  assert.equal(ornament.className,'ac-winter-banner-garland');
+  assert.equal(ornament.attributes.get('aria-hidden'),'true');
+  assert.equal(ornament.children.filter(node=>node.className==='ac-winter-banner-lamp').length,16);
+  assert.equal(fixture.document.body.children.length,0);
+  assert.equal(fixture.observer.options.subtree,undefined);
+  const recreated=fixture.replaceBanner();
+  fixture.observer.callback();
+  assert.equal(recreated.children.length,1);
+  fixture.setDate('2027-01-14T21:00:00Z');
+  fixture.events.get('visibilitychange')();
+  assert.ok(fixture.observer.disconnected);
 });

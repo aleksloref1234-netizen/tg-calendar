@@ -27,13 +27,49 @@ html[data-ac-winter] .ac-winter-snow { display:block; }
   56% { transform:translate3d(calc(var(--winter-drift) * -.38), 56%, 0); }
   to { transform:translate3d(var(--winter-drift), 102%, 0); }
 }
-html[data-ac-winter-paused] :is(.ac-winter-flake,.w-glass) { animation-play-state:paused !important; }
+html[data-ac-winter-paused] :is(.ac-winter-flake,.w-glass,.ac-winter-banner-lamp) { animation-play-state:paused !important; }
 @media(max-width:600px) { .ac-winter-flake:nth-child(n+17) { display:none; } }
 html:is(.reduce-motion,.admin-app-reduce-motion)[data-ac-winter] .ac-winter-snow { display:none; }
-html:is(.reduce-motion,.admin-app-reduce-motion) .winter-brand .w-glass { animation:none !important; }
+html:is(.reduce-motion,.admin-app-reduce-motion) :is(.winter-brand .w-glass,.ac-winter-banner-lamp) { animation:none !important; }
 @media(prefers-reduced-motion:reduce) {
   html[data-ac-winter] .ac-winter-snow { display:none; }
-  html[data-ac-winter] .winter-brand .w-glass { animation:none !important; }
+  html[data-ac-winter] :is(.winter-brand .w-glass,.ac-winter-banner-lamp) { animation:none !important; }
+}
+
+/* Only hero banners get a strand; the links, buttons and metrics stay untouched. */
+:where(html[data-ac-winter] .ac-winter-garland-host) { position:relative; }
+.ac-winter-banner-garland { display:none; }
+html[data-ac-winter] .ac-winter-banner-garland {
+  display:block; position:absolute; top:0; left:2px; right:2px; height:40px;
+  z-index:1; pointer-events:none; user-select:none;
+}
+.ac-winter-banner-garland > svg {
+  display:block; width:100%; height:100%; fill:none; stroke:#7c7762;
+  stroke-width:1.1px; stroke-linecap:round;
+  filter:drop-shadow(0 .8px .7px #251913);
+}
+.ac-winter-banner-lamp {
+  --banner-lens:#ffcb8a; --banner-edge:#b78a5c; --banner-glow:#ff9c5688;
+  position:absolute; top:var(--banner-y); left:var(--banner-x); width:5px; height:8px;
+  transform:translate(-50%,1px) rotate(var(--banner-tilt)); transform-origin:50% 0;
+  border-radius:40% 40% 54% 54%; opacity:.94;
+  background:radial-gradient(ellipse at 36% 31%,#fff9eb 3%,var(--banner-lens) 55%,var(--banner-edge) 100%);
+  box-shadow:0 0 6px 1px var(--banner-glow);
+  animation:ac-winter-banner-twinkle 4.2s ease-in-out infinite;
+  animation-delay:var(--banner-delay);
+}
+.ac-winter-banner-lamp::before {
+  content:"";position:absolute;top:-2px;left:14%;right:14%;height:3px;border-radius:1px;
+  background:linear-gradient(90deg,#26322b,#818571,#35402f);
+}
+.ac-winter-banner-lamp[data-tone="red"] { --banner-lens:#ff745e; --banner-edge:#ae392d; --banner-glow:#ff5d5286; }
+.ac-winter-banner-lamp[data-tone="mint"] { --banner-lens:#b7ebd0; --banner-edge:#61a78b; --banner-glow:#adddc477; }
+.ac-winter-banner-lamp[data-tone="white"] { --banner-lens:#fff2cd; --banner-edge:#d5ab86; --banner-glow:#fff3c97a; }
+@keyframes ac-winter-banner-twinkle { 0%,100%{opacity:.91} 38%{opacity:.54} 66%{opacity:1} }
+@media(max-width:480px) {
+  html[data-ac-winter] .ac-winter-banner-garland { height:33px; }
+  .ac-winter-banner-lamp { width:4px; height:6px; }
+  .ac-winter-banner-lamp:nth-child(4n) { display:none; }
 }
 
 /* Zero-specificity positioning leaves existing sticky/absolute cards in charge.

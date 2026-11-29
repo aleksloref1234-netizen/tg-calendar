@@ -1,4 +1,19 @@
 :root{color-scheme:dark;--app-bg:#0b1528;--app-card:#15253d;--app-raised:#1c304b;--app-line:#2a405c;--app-text:#eff5ff;--app-muted:#9cafc9;--app-accent:#79d5ff;--app-green:#79dfbd;--app-radius:22px;--app-header:82px;--app-dock:88px}
+
+/* Uneven snow on the fixed dock's rim; never over the four controls. */
+html[data-ac-winter] .app-dock::before,
+html[data-ac-winter] .app-dock::after{
+  content:"";position:absolute;top:-5px;height:9px;z-index:1;pointer-events:none;
+  background:linear-gradient(180deg,#fffdf8 0%,var(--winter-snow,#fff8f1) 55%,#bdb1b9 100%);
+  mask-image:linear-gradient(90deg,transparent,#000 9%,#000 89%,transparent);
+}
+html[data-ac-winter] .app-dock::before{
+  left:8%;width:39%;clip-path:var(--winter-bank);opacity:.91;
+}
+html[data-ac-winter] .app-dock::after{
+  right:8%;width:25%;height:7px;top:-4px;clip-path:var(--winter-broken);opacity:.71;
+  transform:scaleX(-1);
+}
 .leave-actions{display:flex;flex-wrap:wrap;gap:14px;align-items:center}.leave-actions .text-button{font-size:12px;color:#ffb7c7;line-height:1.5}
 .quick-head{flex-wrap:wrap;row-gap:0}
 .quick-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}
