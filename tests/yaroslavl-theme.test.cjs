@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const read = (name) => fs.readFileSync(path.resolve(__dirname, '..', name), 'utf8');
 
 const pages = [
@@ -62,4 +63,66 @@ test('the training center header reuses the home logo and keeps its title and av
   assert.match(header, /<h1>Учебный центр<\/h1>/);
   assert.match(header, /id="avatar"/);
   assert.match(training, /\.brand-logo\{[^}]*width:min\(190px,100%\);height:auto/);
+});
+
+test('every themed entry has snow; only the pages with the mark load the decoration', () => {
+  for (const page of pages) {
+    const html = read(page + '.html');
+    assert.match(html, /href="yaroslavl-winter\.css\?v=20261129-1"/, page);
+    assert.match(html, /src="yaroslavl-winter\.js\?v=20261129-1" defer/, page);
+    assert.equal(html.includes('yaroslavl-winter-brand.js'), ['app','training-center'].includes(page), page);
+    assert.equal(html.includes('yaroslavl-winter-brand.css'), ['app','training-center'].includes(page), page);
+  }
+  new vm.Script(read('yaroslavl-winter-brand.js'));
+});
+
+function winterFixture({embed=false,parentSnow=false,date='2026-11-29T13:00:00Z'}={}) {
+  const attributes=new Set(['data-ac-theme']);
+  const events=new Map();
+  const node=()=>({
+    children:[],style:{setProperty(){}},setAttribute(){},removed:false,
+    append(...children){this.children.push(...children);},remove(){this.removed=true;},
+  });
+  const root={dataset:{},hasAttribute:name=>attributes.has(name),setAttribute:name=>attributes.add(name),
+    removeAttribute:name=>attributes.delete(name),toggleAttribute(name,on){on?attributes.add(name):attributes.delete(name);}};
+  const document={documentElement:root,body:node(),hidden:false,createElement:node,createDocumentFragment:node,
+    addEventListener(name,fn){events.set(name,fn);},removeEventListener(name){events.delete(name);}};
+  let now=Date.parse(date);
+  const window={};
+  window.parent=embed?{document:{documentElement:{dataset:{acWinterSnow:parentSnow?'1':undefined}}}}:window;
+  vm.runInNewContext(read('yaroslavl-winter.js'),{window,document,Date:{UTC:Date.UTC,now:()=>now}});
+  return {attributes,document,root,events,setDate(value){now=Date.parse(value);}};
+}
+
+test('snow is decorative, uses one layer across a shell and its iframe, and pauses offscreen', () => {
+  const main=winterFixture();
+  assert.equal(main.document.body.children.length,1);
+  const layer=main.document.body.children[0];
+  assert.equal(layer.children[0].children.length,24);
+  assert.equal(main.root.dataset.acWinterSnow,'1');
+  main.document.hidden=true;
+  main.events.get('visibilitychange')();
+  assert.ok(main.attributes.has('data-ac-winter-paused'));
+  const embedded=winterFixture({embed:true,parentSnow:true});
+  assert.ok(embedded.attributes.has('data-ac-winter'));
+  assert.equal(embedded.document.body.children.length,0);
+  assert.equal(winterFixture({embed:true}).document.body.children.length,1);
+  const stylesheet=read('yaroslavl-winter.css');
+  assert.match(stylesheet,/\.ac-winter-snow\s*\{[^}]*pointer-events:none/);
+  assert.match(stylesheet,/prefers-reduced-motion:reduce/);
+});
+
+test('the seasonal layers stop after 14 January Moscow time, even on a resumed tab', () => {
+  const edge='2027-01-14T21:00:00Z';
+  const cold=winterFixture({date:edge});
+  assert.ok(!cold.attributes.has('data-ac-winter'));
+  assert.equal(cold.document.body.children.length,0);
+  for(const embedded of [false,true]){
+    const open=winterFixture({embed:embedded,parentSnow:true,date:'2027-01-14T20:59:59Z'});
+    assert.ok(open.attributes.has('data-ac-winter'));
+    open.setDate(edge);
+    open.events.get('visibilitychange')();
+    assert.ok(!open.attributes.has('data-ac-winter'));
+    if(!embedded)assert.equal(open.document.body.children[0].removed,true);
+  }
 });

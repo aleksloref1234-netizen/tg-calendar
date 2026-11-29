@@ -1,0 +1,25 @@
+/* Seasonal overlays use the original artwork coordinates in both headers. */
+.winter-brand { display:contents; }
+.winter-brand > :is(.w-garland,.w-light-contact,.w-hat) { display:none; }
+html[data-ac-winter] .winter-brand { position:relative; display:block; isolation:isolate; width:min(100%,250px); }
+html[data-ac-winter] .winter-brand > img { display:block; position:relative; z-index:1; width:100%; height:auto; }
+html[data-ac-winter] .winter-brand > :is(.w-garland,.w-light-contact,.w-hat) { display:block; }
+html[data-ac-winter][data-ac-theme="shell"] .home-brand.winter-heading { padding-top:clamp(11px,2.4vw,25px); }
+html[data-ac-winter][data-ac-theme="shell"] .home-brand .winter-brand { width:min(96%,470px); }
+html[data-ac-winter][data-ac-theme="shell"] .home-brand .winter-brand > img { width:100%; }
+html[data-ac-winter] .top .brand > .winter-brand { margin-top:9px; }
+
+html[data-ac-winter] .winter-brand .w-hat{position:absolute;z-index:4;top:-29%;left:81.5%;width:17.5%;height:auto;filter:drop-shadow(0 2px 2px #1a070779);pointer-events:none}
+html[data-ac-winter] .winter-brand :is(.w-garland,.w-wire,.w-bulbs,.w-light-contact){position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+html[data-ac-winter] .winter-brand .w-garland-back{z-index:0}
+html[data-ac-winter] .winter-brand .w-light-contact{z-index:2}
+html[data-ac-winter] .winter-brand .w-garland-front{z-index:3}
+html[data-ac-winter] .winter-brand .w-lamp{position:absolute;left:var(--x);top:var(--y);display:block;width:1.38%;height:13.2%;transform:translateX(-50%) rotate(var(--tilt));transform-origin:50% 0}
+html[data-ac-winter] .winter-brand .w-socket{position:absolute;z-index:1;top:1%;left:13%;width:74%;height:33%;border-radius:1px 1px 22% 22%;background:repeating-linear-gradient(0deg,#10191348 0 1px,transparent 1px 2px),linear-gradient(90deg,#202c26,#596252 46%,#15221c);box-shadow:0 0 1px #20110d9c}
+html[data-ac-winter] .winter-brand .w-glass{position:absolute;left:3%;right:3%;top:29%;bottom:0;border-radius:34% 34% 53% 53% / 26% 26% 70% 70%;background:radial-gradient(ellipse 56% 52% at 45% 56%,var(--lamp,#ffca79) 0%,transparent 92%),linear-gradient(151deg,#fdf5dc96 4%,var(--bulb-edge,#ae6e2b) 61%,#553016);box-shadow:inset 0 -1px 1px #32190561,0 0 5px 1px var(--halo,#ffb75b9c);animation:ac-winter-lamp 3.8s ease-in-out infinite;animation-delay:calc(-.47s * var(--i))}
+html[data-ac-winter] .winter-brand .w-glass::before{content:"";position:absolute;left:19%;top:11%;width:18%;height:49%;border-radius:100%;background:linear-gradient(#fff9ecdc,#fff8e550,transparent);transform:rotate(9deg)}
+html[data-ac-winter] .winter-brand .w-glass::after{content:"";position:absolute;left:33%;right:28%;top:44%;height:21%;border-radius:45%;background:#fff4cdbb;box-shadow:0 0 2px var(--lamp,#ffcd7a)}
+html[data-ac-winter] .winter-brand .w-lamp[data-tone="red"]{--lamp:#ff786c;--bulb-edge:#ae2c2d;--halo:#ff574b89}
+html[data-ac-winter] .winter-brand .w-lamp[data-tone="mint"]{--lamp:#a1e8c8;--bulb-edge:#3a8570;--halo:#84dfb780}
+html[data-ac-winter] .winter-brand .w-lamp[data-tone="white"]{--lamp:#fff3d2;--bulb-edge:#b99d84;--halo:#fff3ce95}
+@keyframes ac-winter-lamp{0%,100%{opacity:.84;filter:brightness(.92)}42%{opacity:.66;filter:brightness(.76)}67%{opacity:1;filter:brightness(1.2)}}
