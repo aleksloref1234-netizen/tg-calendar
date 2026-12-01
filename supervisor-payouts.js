@@ -92,7 +92,7 @@ window.createSupervisorPayouts = ({api, tg, esc, getOverview, renderAssignments}
     $('payout-nick').textContent = item.applicant_nick;
     $('payout-position').textContent = item.position_title;
     amount.max = String(state.max_amount);
-    amount.value = draft?.value || '';
+    amount.value = draft?.value ?? '';
     amount.readOnly = Boolean(draft?.submitted);
     if (amount.readOnly) amount.removeAttribute('max'); // Retry the original request if the response was lost.
     $('payout-error').textContent = draft?.submitted ? 'Ответ не получен. Можно повторить ту же отправку.' : '';
@@ -113,6 +113,9 @@ window.createSupervisorPayouts = ({api, tg, esc, getOverview, renderAssignments}
     rollbackReason.value = '';
     $('payout-rollback-nick').textContent = item.applicant_nick;
     $('payout-rollback-amount').textContent = `${item.position_title} · ${state.amount} реп.`;
+    $('payout-rollback-note').textContent = state.amount === 0
+      ? 'Отметка о выводе будет отменена. Сумма в таблице не изменится.'
+      : 'Если репорты уже выведены, бот вычтет эту сумму. Если вывод ещё в очереди, он будет отменён.';
     $('payout-rollback-error').textContent = '';
     rollbackDialog.showModal();
   }
@@ -154,7 +157,7 @@ window.createSupervisorPayouts = ({api, tg, esc, getOverview, renderAssignments}
     const id = active, previous = readDraft(id);
     const draft = {value:amount.value, requestId:previous?.requestId || newId(), submitted:true};
     const count = Number(draft.value);
-    if (!Number.isInteger(count) || count < 1) return;
+    if (!draft.value.trim() || !Number.isInteger(count) || count < 0) return;
     saveDraft(id, draft);
     sending = submit.disabled = cancel.disabled = true;
     amount.readOnly = true;
@@ -165,7 +168,7 @@ window.createSupervisorPayouts = ({api, tg, esc, getOverview, renderAssignments}
       states[id] = state;
       renderAssignments();
       $('payout-feedback').textContent = ({
-        exported:'Репорты уже выведены.', queued:'Вывод поставлен в очередь.',
+        exported:state.amount === 0 ? 'Вывод на 0 репортов отмечен.' : 'Репорты уже выведены.', queued:'Вывод поставлен в очередь.',
         reversing:'Откат поставлен в очередь.', reversed:'Вывод отменён.', cancelled:'Вывод отменён.',
       })[state.status] || '';
       dialog.close();
@@ -174,7 +177,7 @@ window.createSupervisorPayouts = ({api, tg, esc, getOverview, renderAssignments}
       if (error.status === 400 || error.status === 403) {
         saveDraft(id, {value:draft.value});
         amount.readOnly = false;
-        if (states[id]?.max_amount) amount.max = String(states[id].max_amount);
+        if (states[id]?.max_amount != null) amount.max = String(states[id].max_amount);
         $('payout-error').textContent = error.message;
       } else {
         amount.removeAttribute('max');

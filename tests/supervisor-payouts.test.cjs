@@ -111,3 +111,61 @@ test('confirmed rollback sends the existing payout id and reason, and shows pend
   assert.match(f.controls.badge(f.row), /Откат в очереди/);
   assert.equal(f.get('payout-rollback-dialog').open, false);
 });
+
+test('zero is an explicit recorded withdrawal, not an empty amount, and can be undone', async () => {
+  const f = fixture();
+  const reply = () => [200, {status:'success', data:{payouts:{'forum-100':{status:'available', max_amount:0}}}}];
+  f.responses.push(reply());
+  f.get('payout-refresh').fire('click');
+  await f.turn();
+  f.get('assignments').fire('click', {target:{closest:(selector) =>
+    selector === '[data-payout]' ? {dataset:{payout:'forum-100'}} : null,
+  }});
+  assert.match(html, /id="payout-amount" type="number" min="0"/);
+  assert.equal(f.get('payout-amount').max, '0');
+  await f.get('payout-form').fire('submit', {preventDefault(){}});
+  assert.equal(f.requests.length, 1);
+  f.get('payout-amount').value = '0';
+  f.responses.push(new Error('network broke'));
+  await f.get('payout-form').fire('submit', {preventDefault(){}});
+  f.get('payout-cancel').fire('click');
+  f.get('assignments').fire('click', {target:{closest:(selector) =>
+    selector === '[data-payout]' ? {dataset:{payout:'forum-100'}} : null,
+  }});
+  assert.equal(f.get('payout-amount').value, '0');
+  f.responses.push([200, {status:'success',data:{status:'exported',amount:0,payout_id:'existing-zero'}}]);
+  await f.get('payout-form').fire('submit', {preventDefault(){}});
+  assert.equal(f.requests[2].amount, 0);
+  assert.equal(f.requests[1].request_id, f.requests[2].request_id);
+  assert.match(f.controls.badge(f.row), /Выведено · 0 реп/);
+  assert.match(f.get('payout-feedback').textContent, /Вывод на 0 репортов отмечен/);
+  f.get('assignments').fire('click', {target:{closest:(selector) =>
+    selector === '[data-rollback]' ? {dataset:{rollback:'forum-100'}} : null,
+  }});
+  assert.match(f.get('payout-rollback-note').textContent, /Сумма в таблице не изменится/);
+  f.get('payout-rollback-reason').value = 'Исправление';
+  f.responses.push([200, {status:'success',data:{status:'cancelled',amount:0}}], reply());
+  await f.get('payout-rollback-form').fire('submit', {preventDefault(){}});
+  await f.turn();
+  assert.equal(f.get('payout-rollback-dialog').open, false);
+  assert.match(f.controls.badge(f.row), /Вывести репорты/);
+});
+
+test('senior roster card keeps payout and hides removal without affecting regular appointments', () => {
+  const render = html.match(/    function renderAssignments\(\)\{[\s\S]+?\n    \}/)[0];
+  const root = {};
+  const normal = {assignment_id:'ordinary', applicant_nick:'Regular', direction_key:'forum'};
+  const senior = {assignment_id:'senior', applicant_nick:'Senior', direction_key:'support', payout_only:true};
+  function draw(rows, managedScopes) {
+    vm.runInNewContext(render + '\nrenderAssignments();', {
+      $:() => root, esc:String, data:{active_assignments:rows},
+      canManage:item => managedScopes.includes(item.direction_key),
+      payoutControls:{badge:item => `data-payout="${item.assignment_id}"`},
+    });
+    return root.innerHTML;
+  }
+  assert.match(draw([senior], ['support']), /Кадровая таблица.*data-payout="senior"/);
+  assert.doesNotMatch(root.innerHTML, /Снять следящего|Назначен:/);
+  assert.doesNotMatch(draw([senior], ['forum']), /data-payout/);
+  assert.match(draw([normal], ['forum']), /data-payout="ordinary".*data-remove="ordinary"/);
+});
