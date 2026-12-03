@@ -67,6 +67,7 @@
   };
 
   let liveWeekStart = null;
+  let liveLoad = null, lastLiveLoad = 0, rolloverTimer;
   let progressTimer;
   let lastClock;
   const moscowClockFormat = new Intl.DateTimeFormat('en-GB', {
@@ -76,6 +77,8 @@
   const state = {
     role: 'main',
     dateMode: currentToday(),
+    followToday: true,
+    displayedToday: null,
     planWeek: 0,
     masterPriority: 'all',
     masterWeek: 0,
@@ -364,8 +367,16 @@
     }
   }
 
-  async function loadLiveData({ quiet = false } = {}) {
+  function loadLiveData({ quiet = false } = {}) {
     if (PREVIEW_MODE) return;
+    if (!liveLoad) {
+      lastLiveLoad = Date.now();
+      liveLoad = fetchLivePlan({ quiet }).finally(() => { liveLoad = null; });
+    }
+    return liveLoad;
+  }
+
+  async function fetchLivePlan({ quiet }) {
     try {
       const data = await apiRequest('bootstrap');
       if (APP_MODE === 'master' && !data.viewer?.is_ga) {
@@ -536,7 +547,9 @@
 
   function renderDateStrip(personal) {
     const days = weekDates();
-    if (state.dateMode !== 'week' && state.dateMode !== 'late' && !days.includes(state.dateMode)) state.dateMode = 'week';
+    if (state.dateMode !== 'week' && state.dateMode !== 'late' && !days.includes(state.dateMode)) {
+      state.dateMode = state.followToday && days.includes(currentToday()) ? currentToday() : 'week';
+    }
     document.getElementById('tracker-period').textContent = formatDate(currentToday(), { day: 'numeric', month: 'long' });
     document.getElementById('tracker-date-caption').textContent = dateRange(days);
     const late = personal.filter(isRisk).length;
@@ -1412,6 +1425,7 @@
     }
     state.dateMode = button.dataset.dateMode || (button.id === 'personal-overdue' && state.dateMode !== 'late' ? 'late'
       : button.id === 'personal-overdue' ? currentToday() : 'week');
+    state.followToday = state.dateMode === currentToday();
     renderPersonal();
     if (button.dataset.dateMode) document.querySelector('[data-date-mode="' + button.dataset.dateMode + '"]')?.focus();
   });
@@ -1496,6 +1510,8 @@
   });
 
   function renderAll() {
+    state.displayedToday = currentToday();
+    if (state.followToday) state.dateMode = state.displayedToday;
     renderIdentity();
     if (document.getElementById('view-personal')) renderPersonal();
     renderBoard();
@@ -1505,14 +1521,39 @@
     renderMasterRegistry();
   }
 
+  function refreshVisiblePlan() {
+    if (PREVIEW_MODE || document.hidden) return;
+    const changedDay = state.displayedToday !== currentToday();
+    if (changedDay && state.viewer) renderAll();
+    if (changedDay || Date.now() - lastLiveLoad >= 60000) void loadLiveData({ quiet: Boolean(state.viewer) });
+  }
+
+  function scheduleMoscowRollover() {
+    clearTimeout(rolloverTimer);
+    if (PREVIEW_MODE || document.hidden) return;
+    const nextMidnight = Date.parse(currentToday() + 'T00:00:00+03:00') + 86400000;
+    rolloverTimer = setTimeout(() => {
+      refreshVisiblePlan();
+      scheduleMoscowRollover();
+    }, Math.max(1000, nextMidnight - Date.now() + 1000));
+  }
+
   initRoleSelect();
   initMasterControls();
   if (PREVIEW_MODE) renderAll();
-  else loadLiveData();
+  else { loadLiveData(); scheduleMoscowRollover(); }
   window.addEventListener('online', () => markQueue?.retry());
-  window.addEventListener('pagehide', event => { if (!event.persisted) markQueue?.dispose(); });
+  window.addEventListener('pagehide', event => {
+    clearTimeout(rolloverTimer);
+    if (!event.persisted) markQueue?.dispose();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) { refreshVisiblePlan(); scheduleMoscowRollover(); }
+  });
   document.addEventListener('visibilitychange', () => {
+    scheduleMoscowRollover();
     if (document.hidden) return;
+    refreshVisiblePlan();
     if (state.pending.size) markQueue?.retry(); else watchPendingProgress();
   });
   window.addEventListener('storage', event => {

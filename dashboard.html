@@ -399,6 +399,20 @@
             background: rgba(245, 158, 11, 0.1);
         }
 
+        .reduced-norm-card.standard {
+            border-color: var(--ac-line, rgba(148, 163, 184, 0.25));
+            background: linear-gradient(135deg, rgba(216, 14, 14, 0.08), rgba(148, 163, 184, 0.06));
+        }
+
+        .reduced-norm-card.standard::after { content: none; }
+        .reduced-norm-grid[hidden] { display: none; }
+        .reduced-norm-card.standard .reduced-norm-title,
+        .reduced-norm-card.standard .reduced-norm-badge { color: var(--ac-text, #ede9eb); }
+        .reduced-norm-card.standard .reduced-norm-badge {
+            border-color: var(--ac-line, rgba(148, 163, 184, 0.25));
+            background: rgba(148, 163, 184, 0.09);
+        }
+
         .reduced-norm-head {
             display: flex;
             align-items: flex-start;
@@ -561,7 +575,7 @@
             <p class="reduced-norm-caption" id="reduced-norm-caption">
                 Показатели соответствуют условиям зелёной зоны. Ниже указан действующий дневной норматив.
             </p>
-            <div class="reduced-norm-grid">
+            <div class="reduced-norm-grid" id="daily-norm-values">
                 <div class="reduced-norm-metric"><span>Репорты</span><b id="reduced-reports">—</b></div>
                 <div class="reduced-norm-metric"><span>Минуты</span><b id="reduced-minutes">—</b></div>
                 <div class="reduced-norm-metric"><span>Мероприятия</span><b id="reduced-events">—</b></div>
@@ -844,17 +858,21 @@
             const card = document.getElementById('reduced-norm-card');
             const active = Boolean(profile?.available && profile?.active);
             const locked = Boolean(profile?.available && profile?.weekly_locked && !active);
-            card.hidden = !active && !locked;
-            if (!active && !locked) return;
+            const exempt = profile?.kind === 'not_applicable' || profile?.not_applicable;
+            const full = !active && !exempt && (profile?.kind === 'full' || (profile?.available && profile?.effective_norm));
+            card.hidden = false;
+            document.getElementById('daily-norm-values').hidden = !active && !full;
 
-            const norm = profile.effective_norm || {};
+            const norm = profile?.effective_norm || {};
             const formatNorm = (value) => {
+                if (value == null || value === '') return '—';
                 const number = Number(value);
                 return Number.isFinite(number)
                     ? String(Math.round(number))
                     : "—";
             };
             card.classList.toggle('locked', locked);
+            card.classList.toggle('standard', !active && !locked);
             const reasonLabels = {
                 index: 'индекс опускался ниже 75%',
                 days_on_role: 'стаж был менее 14 дней',
@@ -863,23 +881,24 @@
                 weekly_complaints: 'одобрено более трёх жалоб',
                 no_similar_weekly_complaints: 'повторилось аналогичное нарушение',
             };
-            const reasons = (profile.weekly_lock_reasons || [])
+            const reasons = (profile?.weekly_lock_reasons || [])
                 .map(code => reasonLabels[code] || code)
                 .join('; ');
-            document.getElementById('reduced-norm-title').innerText = locked
-                ? 'Сокращённая норма приостановлена'
-                : 'Сокращённая норма действует';
-            document.getElementById('reduced-norm-category').innerText = locked
-                ? `${profile.category_title || 'Текущая категория'} · текущая неделя`
-                : `${profile.category_title || 'Текущая категория'} · до конца недели`;
-            document.getElementById('reduced-norm-badge').innerText = locked
-                ? 'СТАНДАРТ'
-                : '−50%';
+            document.getElementById('reduced-norm-title').innerText = active ? 'Сокращённая норма действует'
+                : full ? (locked ? 'Полная норма · сокращение приостановлено' : 'Полная норма')
+                : exempt ? 'Норма не применяется' : 'Дневная норма';
+            document.getElementById('reduced-norm-category').innerText = active || full
+                ? `${profile?.category_title || 'Текущая категория'} · ${active ? 'до конца недели' : 'на день'}`
+                : (exempt ? 'Руководство' : 'Статус не подтверждён');
+            document.getElementById('reduced-norm-badge').innerText = active ? '−50%' : full ? 'ПОЛНАЯ' : '—';
             document.getElementById('reduced-norm-caption').innerText = locked
                 ? `На прошлой неделе было нарушено условие: ${reasons || 'статус зелёной зоны изменился'}. На этой неделе действует стандартный норматив.`
-                : profile.next_week_locked
+                : active && profile.next_week_locked
                     ? 'Сокращённая норма сохраняется до конца недели. Со следующего понедельника будет действовать стандартная.'
-                    : 'Ниже указан действующий сокращённый дневной норматив.';
+                    : active ? 'Ниже указан действующий сокращённый дневной норматив.'
+                    : full ? 'Дневные требования для вашей должности или персонального правила.'
+                    : exempt ? 'Эта должность не участвует в ежедневной проверке норматива.'
+                    : 'Не удалось подтвердить действующую норму. Попробуйте обновить статистику.';
             document.getElementById('reduced-reports').innerText = formatNorm(norm.reports);
             document.getElementById('reduced-minutes').innerText = formatNorm(norm.minutes);
             document.getElementById('reduced-events').innerText = formatNorm(norm.events);

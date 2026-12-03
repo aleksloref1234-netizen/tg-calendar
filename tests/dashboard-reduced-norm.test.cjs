@@ -22,7 +22,7 @@ test('reduced norm card renders all effective daily requirements', () => {
 });
 
 test('weekly violation keeps a visible standard-norm lock notice', () => {
-  assert.match(html, /Сокращённая норма приостановлена/);
+  assert.match(html, /Полная норма · сокращение приостановлено/);
   assert.match(html, /На этой неделе действует стандартный норматив/);
   assert.match(html, /Со следующего понедельника будет действовать стандартная/);
   assert.match(html, /profile\.next_week_locked/);
@@ -99,10 +99,35 @@ test('weekly lock renders its reason and the standard norm', () => {
   assert.equal(classes.has('locked'), true);
   assert.equal(
     nodes.get('reduced-norm-title').innerText,
-    'Сокращённая норма приостановлена',
+    'Полная норма · сокращение приостановлено',
   );
   assert.match(nodes.get('reduced-norm-caption').innerText, /ниже 75%/);
   assert.equal(nodes.get('reduced-reports').innerText, '60');
+});
+
+test('ordinary, exempt and unavailable norm states do not look like a reduction', () => {
+  const nodes = new Map();
+  const document = {getElementById(id) {
+    if (!nodes.has(id)) nodes.set(id, {classList:{toggle(){}}, hidden:true});
+    return nodes.get(id);
+  }};
+  const context = vm.createContext({document});
+  vm.runInContext(html.slice(html.indexOf('        function renderReducedNorm('),
+    html.indexOf('        function renderPerformanceIndex(')), context);
+  context.renderReducedNorm({kind:'full', available:true, active:false, category_title:'Персональный норматив',
+    effective_norm:{reports:75, minutes:130, events:0, reactions:0}});
+  assert.equal(nodes.get('reduced-norm-card').hidden, false);
+  assert.equal(nodes.get('daily-norm-values').hidden, false);
+  assert.equal(nodes.get('reduced-norm-title').innerText, 'Полная норма');
+  assert.equal(nodes.get('reduced-norm-category').innerText, 'Персональный норматив · на день');
+  assert.equal(nodes.get('reduced-reports').innerText, '75');
+  assert.equal(nodes.get('reduced-events').innerText, '0');
+  context.renderReducedNorm({kind:'not_applicable', not_applicable:true, available:true});
+  assert.equal(nodes.get('daily-norm-values').hidden, true);
+  assert.equal(nodes.get('reduced-norm-title').innerText, 'Норма не применяется');
+  context.renderReducedNorm();
+  assert.equal(nodes.get('daily-norm-values').hidden, true);
+  assert.equal(nodes.get('reduced-norm-title').innerText, 'Дневная норма');
 });
 
 test('dashboard inline scripts parse', () => {
